@@ -14,50 +14,62 @@ pub trait BinaryOutput {
         false
     }
 
+    #[inline]
     fn write_i8(&mut self, value: i8) {
         self.write_u8(value as u8);
     }
 
+    #[inline]
     fn write_u16(&mut self, value: u16) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_i16(&mut self, value: i16) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_u32(&mut self, value: u32) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_i32(&mut self, value: i32) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_u64(&mut self, value: u64) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_i64(&mut self, value: i64) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_u128(&mut self, value: u128) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_i128(&mut self, value: i128) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_f32(&mut self, value: f32) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_f64(&mut self, value: f64) {
         self.write_bytes(&value.to_be_bytes())
     }
 
+    #[inline]
     fn write_var_u32(&mut self, value: u32) {
         if value < 0x80 {
             self.write_u8(value as u8);
@@ -91,6 +103,7 @@ pub trait BinaryOutput {
         }
     }
 
+    #[inline]
     fn write_var_i32(&mut self, value: i32) {
         let adjusted = ((value << 1) ^ (value >> 31)) as u32;
         self.write_var_u32(adjusted);

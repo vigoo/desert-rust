@@ -81,3 +81,7 @@ harness = false
 [[bench]]
 name = "evolution_stress"
 harness = false
+
+[[bench]]
+name = "micro_parity"
+harness = false

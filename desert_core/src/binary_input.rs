@@ -10,81 +10,81 @@ pub trait BinaryInput {
     fn read_bytes(&mut self, count: usize) -> Result<&[u8]>;
     fn skip(&mut self, count: usize) -> Result<()>;
 
+    #[inline]
     fn read_i8(&mut self) -> Result<i8> {
         Ok(self.read_u8()? as i8)
     }
 
+    #[inline]
     fn read_u16(&mut self) -> Result<u16> {
         let bytes = self.read_bytes(2)?;
         Ok(u16::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_i16(&mut self) -> Result<i16> {
         let bytes = self.read_bytes(2)?;
         Ok(i16::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_u32(&mut self) -> Result<u32> {
         let bytes = self.read_bytes(4)?;
         Ok(u32::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_i32(&mut self) -> Result<i32> {
         let bytes = self.read_bytes(4)?;
         Ok(i32::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_u64(&mut self) -> Result<u64> {
         let bytes = self.read_bytes(8)?;
         Ok(u64::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_i64(&mut self) -> Result<i64> {
         let bytes = self.read_bytes(8)?;
         Ok(i64::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_u128(&mut self) -> Result<u128> {
         let bytes = self.read_bytes(16)?;
         Ok(u128::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_i128(&mut self) -> Result<i128> {
         let bytes = self.read_bytes(16)?;
         Ok(i128::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_f32(&mut self) -> Result<f32> {
         let bytes = self.read_bytes(4)?;
         Ok(f32::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_f64(&mut self) -> Result<f64> {
         let bytes = self.read_bytes(8)?;
         Ok(f64::from_be_bytes(bytes.try_into()?))
     }
 
+    #[inline]
     fn read_var_u32(&mut self) -> Result<u32> {
-        let mut result: u32 = 0;
-        let mut shift = 0;
-
-        loop {
-            let b = self.read_u8()?;
-            result |= ((b & 0x7F) as u32) << shift;
-            if b & 0x80 == 0 {
-                break;
-            }
-            shift += 7;
-            if shift >= 32 {
-                return Err(Error::DeserializationFailure(
-                    "var_u32 too long".to_string(),
-                ));
-            }
+        let b0 = self.read_u8()?;
+        if b0 < 0x80 {
+            return Ok(b0 as u32);
         }
-
-        Ok(result)
+        read_var_u32_slow(self, b0)
     }
 
+    #[inline]
     fn read_var_i32(&mut self) -> Result<i32> {
         let r = self.read_var_u32()?;
         Ok(((r >> 1) ^ (-((r & 1) as i32) as u32)) as i32)
@@ -101,6 +101,28 @@ pub trait BinaryInput {
             .map_err(|err| Error::DecompressionFailure(format!("{err}")))?;
         Ok(result)
     }
+}
+
+#[cold]
+fn read_var_u32_slow<I: BinaryInput + ?Sized>(input: &mut I, b0: u8) -> Result<u32> {
+    let mut result: u32 = (b0 & 0x7F) as u32;
+    let mut shift = 7;
+
+    loop {
+        let b = input.read_u8()?;
+        result |= ((b & 0x7F) as u32) << shift;
+        if b & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift >= 32 {
+            return Err(Error::DeserializationFailure(
+                "var_u32 too long".to_string(),
+            ));
+        }
+    }
+
+    Ok(result)
 }
 
 pub struct SliceInput<'a> {
