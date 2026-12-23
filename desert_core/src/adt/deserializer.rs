@@ -96,11 +96,15 @@ impl<'a, 'b, 'c, const V: usize> AdtDeserializer<'a, 'b, 'c, V> {
         })
     }
 
+    #[inline]
     pub fn read_field<T: BinaryDeserializer>(
         &mut self,
         field_name: &str,
         field_default: Option<T>,
     ) -> Result<T> {
+        if self.stored_version == 0 && self.metadata.version == 0 {
+            return T::deserialize(self.context);
+        }
         if self
             .removed_fields
             .as_ref()

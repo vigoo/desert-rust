@@ -52,25 +52,23 @@ impl<'a, 'b, Output: BinaryOutput, const V: usize> AdtSerializer<'a, 'b, Output,
         }
     }
 
+    #[inline]
     pub fn write_field<T: BinarySerializer>(&mut self, field_name: &str, value: &T) -> Result<()> {
+        if self.buffers.is_none() {
+            return value.serialize(self.context);
+        }
         let chunk = *self
             .metadata
             .field_generations
             .get(field_name)
             .unwrap_or(&0);
-        let mut requires_buffer = false;
-        if let Some(buffers) = self.buffers.as_mut() {
-            let buffer = buffers[chunk as usize]
-                .take()
-                .unwrap_or_else(|| Vec::with_capacity(DEFAULT_CAPACITY));
-            self.context.push_buffer(buffer);
-            requires_buffer = true;
-        }
+        let buffer = self.buffers.as_mut().unwrap()[chunk as usize]
+            .take()
+            .unwrap_or_else(|| Vec::with_capacity(DEFAULT_CAPACITY));
+        self.context.push_buffer(buffer);
         value.serialize(self.context)?;
-        if requires_buffer {
-            self.buffers.as_mut().unwrap()[chunk as usize] = Some(self.context.pop_buffer());
-            self.record_field_index(field_name, chunk);
-        }
+        self.buffers.as_mut().unwrap()[chunk as usize] = Some(self.context.pop_buffer());
+        self.record_field_index(field_name, chunk);
         Ok(())
     }
 

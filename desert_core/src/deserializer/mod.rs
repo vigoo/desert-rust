@@ -27,6 +27,7 @@ pub trait BinaryDeserializer: Sized {
 
 pub struct DeserializationContext<'a> {
     input: &'a [u8],
+    current_slice: &'a [u8],
     state: Lazy<State>,
     region_stack: Vec<ResolvedInputRegion>,
     current: ResolvedInputRegion,
@@ -43,6 +44,7 @@ impl<'a> DeserializationContext<'a> {
         };
         Self {
             input,
+            current_slice: input,
             state: Lazy::new(State::default),
             region_stack: vec![],
             current: whole_input,
@@ -76,19 +78,23 @@ impl<'a> DeserializationContext<'a> {
     }
 
     pub(crate) fn push_region(&mut self, region: InputRegion) {
+        let start = self.current.start + region.start;
+        let end = self.current.start + region.end;
         let resolved_region = ResolvedInputRegion {
-            start: self.current.start + region.start,
+            start,
             pos: region.pos,
-            end: self.current.start + region.end,
+            end,
             delta: self.current.start,
         };
         self.region_stack.push(self.current);
         self.current = resolved_region;
+        self.current_slice = &self.input[start..end];
     }
 
     pub(crate) fn pop_region(&mut self) -> InputRegion {
         let result = self.current.unresolve();
         self.current = self.region_stack.pop().unwrap();
+        self.current_slice = &self.input[self.current.start..self.current.end];
         result
     }
 
@@ -97,32 +103,38 @@ impl<'a> DeserializationContext<'a> {
     }
 
     pub(crate) fn remaining_bytes(&self) -> usize {
-        self.current.end - self.current.pos
+        self.current_slice.len() - self.current.pos
     }
 }
 
 impl BinaryInput for DeserializationContext<'_> {
+    #[inline]
     fn read_u8(&mut self) -> Result<u8> {
-        if self.current.pos == self.current.end {
-            Err(Error::InputEndedUnexpectedly)
+        let pos = self.current.pos;
+        if let Some(&b) = self.current_slice.get(pos) {
+            self.current.pos = pos + 1;
+            Ok(b)
         } else {
-            self.current.pos += 1;
-            Ok(self.input[self.current.start + self.current.pos - 1])
+            Err(Error::InputEndedUnexpectedly)
         }
     }
 
+    #[inline]
     fn read_bytes(&mut self, count: usize) -> Result<&[u8]> {
-        if count > self.current.end - self.current.pos {
-            Err(Error::InputEndedUnexpectedly)
-        } else {
-            let start = self.current.start + self.current.pos;
-            self.current.pos += count;
-            Ok(&self.input[start..(self.current.start + self.current.pos)])
+        let pos = self.current.pos;
+        let end = pos.wrapping_add(count);
+        if end >= pos {
+            if let Some(slice) = self.current_slice.get(pos..end) {
+                self.current.pos = end;
+                return Ok(slice);
+            }
         }
+        Err(Error::InputEndedUnexpectedly)
     }
 
+    #[inline]
     fn skip(&mut self, count: usize) -> Result<()> {
-        if count > self.current.end - self.current.pos {
+        if count > self.current_slice.len() - self.current.pos {
             Err(Error::InputEndedUnexpectedly)
         } else {
             self.current.pos += count;
@@ -132,72 +144,84 @@ impl BinaryInput for DeserializationContext<'_> {
 }
 
 impl BinaryDeserializer for u8 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_u8()
     }
 }
 
 impl BinaryDeserializer for i8 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_i8()
     }
 }
 
 impl BinaryDeserializer for u16 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_u16()
     }
 }
 
 impl BinaryDeserializer for i16 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_i16()
     }
 }
 
 impl BinaryDeserializer for u32 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_u32()
     }
 }
 
 impl BinaryDeserializer for i32 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_i32()
     }
 }
 
 impl BinaryDeserializer for u64 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_u64()
     }
 }
 
 impl BinaryDeserializer for i64 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_i64()
     }
 }
 
 impl BinaryDeserializer for u128 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_u128()
     }
 }
 
 impl BinaryDeserializer for i128 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_i128()
     }
 }
 
 impl BinaryDeserializer for f32 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_f32()
     }
 }
 
 impl BinaryDeserializer for f64 {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         context.read_f64()
     }
@@ -324,6 +348,7 @@ impl BinaryDeserializer for isize {
 }
 
 impl BinaryDeserializer for bool {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         Ok(context.read_u8()? != 0)
     }
@@ -350,10 +375,13 @@ impl BinaryDeserializer for char {
 }
 
 impl BinaryDeserializer for String {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         let id = context.read_var_i32()?;
         let bytes = context.read_bytes(id as usize)?;
-        Ok(String::from_utf8(bytes.to_vec())?)
+        Ok(std::str::from_utf8(bytes)
+            .map_err(|e| Error::FailedToDecodeString(format!("{e}")))?
+            .to_owned())
     }
 }
 
@@ -388,6 +416,7 @@ impl BinaryDeserializer for Duration {
 }
 
 impl<T: BinaryDeserializer> BinaryDeserializer for Option<T> {
+    #[inline]
     fn deserialize(context: &mut DeserializationContext<'_>) -> Result<Self> {
         match context.read_u8()? {
             0 => Ok(None),
@@ -510,12 +539,23 @@ impl<T: BinaryDeserializer + 'static> BinaryDeserializer for Vec<T> {
         } else if let Some(vec) = try_deserialize_fixed_width_vec(context)? {
             Ok(vec)
         } else {
-            let (iter, _) = deserialize_iterator(context);
-            let mut vec = Vec::with_capacity(iter.size_hint().0);
-            for item in iter {
-                vec.push(item?);
+            let length = context.read_var_i32()?;
+            if length == -1 {
+                let mut vec = Vec::new();
+                while let Some(item) = Option::<T>::deserialize(context)? {
+                    vec.push(item);
+                }
+                Ok(vec)
+            } else if length < 0 {
+                Err(invalid_length(length))
+            } else {
+                let len = length as usize;
+                let mut vec = Vec::with_capacity(len.min(context.remaining_bytes()));
+                for _ in 0..len {
+                    vec.push(T::deserialize(context)?);
+                }
+                Ok(vec)
             }
-            Ok(vec)
         }
     }
 }

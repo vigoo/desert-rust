@@ -165,6 +165,7 @@ impl BinarySerializer for u8 {
 }
 
 impl BinarySerializer for i8 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -175,6 +176,7 @@ impl BinarySerializer for i8 {
 }
 
 impl BinarySerializer for u16 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -185,6 +187,7 @@ impl BinarySerializer for u16 {
 }
 
 impl BinarySerializer for i16 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -195,6 +198,7 @@ impl BinarySerializer for i16 {
 }
 
 impl BinarySerializer for u32 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -205,6 +209,7 @@ impl BinarySerializer for u32 {
 }
 
 impl BinarySerializer for i32 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -215,6 +220,7 @@ impl BinarySerializer for i32 {
 }
 
 impl BinarySerializer for u64 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -225,6 +231,7 @@ impl BinarySerializer for u64 {
 }
 
 impl BinarySerializer for i64 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -235,6 +242,7 @@ impl BinarySerializer for i64 {
 }
 
 impl BinarySerializer for u128 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -245,6 +253,7 @@ impl BinarySerializer for u128 {
 }
 
 impl BinarySerializer for i128 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -255,6 +264,7 @@ impl BinarySerializer for i128 {
 }
 
 impl BinarySerializer for f32 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -265,6 +275,7 @@ impl BinarySerializer for f32 {
 }
 
 impl BinarySerializer for f64 {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -403,6 +414,7 @@ impl BinarySerializer for isize {
 }
 
 impl BinarySerializer for bool {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -493,6 +505,7 @@ impl BinarySerializer for Duration {
 }
 
 impl<T: BinarySerializer> BinarySerializer for Option<T> {
+    #[inline]
     fn serialize<Output: BinaryOutput>(
         &self,
         context: &mut SerializationContext<Output>,
@@ -674,11 +687,18 @@ fn serialize_fixed_width_slice<T: Copy, const WIDTH: usize, Output: BinaryOutput
     }
 
     context.write_var_i32(values.len().try_into()?);
-    let mut bytes = Vec::with_capacity(byte_len);
-    for &value in values {
-        bytes.extend_from_slice(&encode(value));
+    const BUF_BYTES: usize = 4096;
+    let mut buf = [0u8; BUF_BYTES];
+    let chunk_elems = BUF_BYTES / WIDTH;
+    for chunk in values.chunks(chunk_elems) {
+        let mut offset = 0;
+        for &value in chunk {
+            let encoded = encode(value);
+            buf[offset..offset + WIDTH].copy_from_slice(&encoded);
+            offset += WIDTH;
+        }
+        context.write_bytes(&buf[..offset]);
     }
-    context.write_bytes(&bytes);
     Ok(true)
 }
 
